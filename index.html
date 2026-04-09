@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Conway's Game of Life</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; background: #000; overflow: hidden; cursor: none; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d', { alpha: false });
+const CELL = 3;
+
+let cols, rows, grid, next, imageData, buf32;
+
+function resize() {
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = Math.floor(window.innerWidth * dpr);
+  canvas.height = Math.floor(window.innerHeight * dpr);
+  cols = Math.floor(canvas.width / CELL);
+  rows = Math.floor(canvas.height / CELL);
+  grid = new Uint8Array(cols * rows);
+  next = new Uint8Array(cols * rows);
+  imageData = ctx.createImageData(canvas.width, canvas.height);
+  buf32 = new Uint32Array(imageData.data.buffer);
+  seed();
+}
+
+function set(x, y) {
+  if (x >= 0 && x < cols && y >= 0 && y < rows) grid[y * cols + x] = 1;
+}
+
+// Classic patterns
+function glider(x, y)       { [[1,0],[2,1],[0,2],[1,2],[2,2]].forEach(([a,b])=>set(x+a,y+b)); }
+function lwss(x, y)         { [[1,0],[4,0],[0,1],[0,2],[4,2],[0,3],[1,3],[2,3],[3,3]].forEach(([a,b])=>set(x+a,y+b)); }
+function hwss(x, y)         { [[1,0],[2,0],[5,0],[6,0],[0,1],[0,2],[6,2],[0,3],[1,3],[2,3],[3,3],[4,3],[5,3]].forEach(([a,b])=>set(x+a,y+b)); }
+function rpentomino(x, y)   { [[1,0],[2,0],[0,1],[1,1],[1,2]].forEach(([a,b])=>set(x+a,y+b)); }
+function acorn(x, y)        { [[1,0],[3,1],[0,2],[1,2],[4,2],[5,2],[6,2]].forEach(([a,b])=>set(x+a,y+b)); }
+function diehard(x, y)      { [[6,0],[0,1],[1,1],[1,2],[5,2],[6,2],[7,2]].forEach(([a,b])=>set(x+a,y+b)); }
+function blinker(x, y)      { [[0,1],[1,1],[2,1]].forEach(([a,b])=>set(x+a,y+b)); }
+function toad(x, y)         { [[1,0],[2,0],[3,0],[0,1],[1,1],[2,1]].forEach(([a,b])=>set(x+a,y+b)); }
+function beacon(x, y)       { [[0,0],[1,0],[0,1],[3,2],[2,3],[3,3]].forEach(([a,b])=>set(x+a,y+b)); }
+function pulsar(x, y) {
+  [[2,0],[3,0],[4,0],[8,0],[9,0],[10,0],[0,2],[5,2],[7,2],[12,2],[0,3],[5,3],[7,3],[12,3],
+   [0,4],[5,4],[7,4],[12,4],[2,5],[3,5],[4,5],[8,5],[9,5],[10,5],[2,7],[3,7],[4,7],[8,7],[9,7],[10,7],
+   [0,8],[5,8],[7,8],[12,8],[0,9],[5,9],[7,9],[12,9],[0,10],[5,10],[7,10],[12,10],
+   [2,12],[3,12],[4,12],[8,12],[9,12],[10,12]].forEach(([a,b])=>set(x+a,y+b));
+}
+function gosperGliderGun(x, y) {
+  [[24,0],[22,1],[24,1],[12,2],[13,2],[20,2],[21,2],[34,2],[35,2],
+   [11,3],[15,3],[20,3],[21,3],[34,3],[35,3],[0,4],[1,4],[10,4],[16,4],[20,4],[21,4],
+   [0,5],[1,5],[10,5],[14,5],[16,5],[17,5],[22,5],[24,5],[10,6],[16,6],[24,6],
+   [11,7],[15,7],[12,8],[13,8]].forEach(([a,b])=>set(x+a,y+b));
+}
+function pentadecathlon(x, y) {
+  [[1,0],[2,0],[3,0],[0,1],[4,1],[1,2],[2,2],[3,2],[1,4],[2,4],[3,4],[0,5],[4,5],[1,6],[2,6],[3,6]].forEach(([a,b])=>set(x+a,y+b));
+}
+
+function seed() {
+  grid.fill(0);
+  const shapes = [glider, lwss, hwss, rpentomino, acorn, diehard, blinker, toad, beacon, pulsar, pentadecathlon];
+  const area = cols * rows;
+
+  // Scatter guns across the field
+  const gunCount = Math.floor(cols / 120);
+  for (let i = 0; i < gunCount; i++) {
+    gosperGliderGun(
+      10 + Math.floor(Math.random() * (cols - 80)),
+      10 + Math.floor(Math.random() * (rows - 20))
+    );
+  }
+
+  // Dense clusters of random shapes
+  const clusterCount = Math.floor(area / 18000);
+  for (let i = 0; i < clusterCount; i++) {
+    const cx = 10 + Math.floor(Math.random() * (cols - 80));
+    const cy = 10 + Math.floor(Math.random() * (rows - 80));
+    const n = 4 + Math.floor(Math.random() * 8);
+    for (let j = 0; j < n; j++) {
+      const shape = shapes[Math.floor(Math.random() * shapes.length)];
+      shape(cx + Math.floor(Math.random() * 40) - 20, cy + Math.floor(Math.random() * 40) - 20);
+    }
+  }
+
+  // Random noise fill
+  const noiseCount = Math.floor(area * 0.035);
+  for (let i = 0; i < noiseCount; i++) {
+    grid[Math.floor(Math.random() * area)] = 1;
+  }
+}
+
+function step() {
+  for (let y = 0; y < rows; y++) {
+    for (let x = 0; x < cols; x++) {
+      const xm = (x - 1 + cols) % cols, xp = (x + 1) % cols;
+      const ym = (y - 1 + rows) % rows, yp = (y + 1) % rows;
+      const n =
+        grid[ym * cols + xm] + grid[ym * cols + x] + grid[ym * cols + xp] +
+        grid[y  * cols + xm]                        + grid[y  * cols + xp] +
+        grid[yp * cols + xm] + grid[yp * cols + x] + grid[yp * cols + xp];
+      const alive = grid[y * cols + x];
+      next[y * cols + x] = alive ? (n === 2 || n === 3 ? 1 : 0) : (n === 3 ? 1 : 0);
+    }
+  }
+  const tmp = grid; grid = next; next = tmp;
+}
+
+function render() {
+  const W = canvas.width;
+  buf32.fill(0xFF000000);
+  for (let y = 0; y < rows; y++) {
+    const py = y * CELL;
+    for (let x = 0; x < cols; x++) {
+      if (!grid[y * cols + x]) continue;
+      const px = x * CELL;
+      for (let dy = 0; dy < CELL; dy++) {
+        const rowOff = (py + dy) * W + px;
+        for (let dx = 0; dx < CELL; dx++) {
+          buf32[rowOff + dx] = 0xFFFFFFFF;
+        }
+      }
+    }
+  }
+  ctx.putImageData(imageData, 0, 0);
+}
+
+let gen = 0;
+function loop() {
+  step();
+  render();
+  gen++;
+  if (gen % 600 === 0) seed();
+  requestAnimationFrame(loop);
+}
+
+resize();
+window.addEventListener('resize', resize);
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
